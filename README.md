@@ -22,7 +22,7 @@ Nasceu de um incômodo: copiar do chat, colar no editor, repetir. No Vitral o ag
 - **Skills**: atalhos com `/` para instruções prontas (efeito 3D com Three.js, front-end premium, publicação etc.).
 - **Memória de programador**: uma pasta de notas em Markdown (compatível com Obsidian) com preferências de código e decisões dos projetos, que o agente consulta.
 - **Git e GitHub**: commit, push e sync, e criação do repositório pelo GitHub CLI em dois cliques.
-- **Comando por voz**: fala o pedido no microfone usando o ouvido (Whisper) do [Lume](https://github.com/artcagliari/lume).
+- **Comando por voz**: fala o pedido no microfone usando o ouvido (Whisper) do [Jarvis](https://github.com/artcagliari/jarvis).
 - **Interface de vidro** (glassmorphism) feita à mão, sem framework de UI.
 - **Projeto novo a partir de um template** já pronto para começar.
 
@@ -62,4 +62,4 @@ Para gerar o app nativo:
 
 ---
 
-Projeto pessoal de [@artcagliari](https://github.com/artcagliari). Irmão do [Lume](https://github.com/artcagliari/lume), o assistente por voz (antes chamado Jarvis).
+Projeto pessoal de [@artcagliari](https://github.com/artcagliari). Irmão do [Jarvis](https://github.com/artcagliari/jarvis), o assistente por voz.
