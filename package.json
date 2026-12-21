@@ -1,0 +1,28 @@
+{
+  "name": "vitral",
+  "productName": "Vitral",
+  "version": "1.4.0",
+  "description": "Editor de código com o Claude Code integrado",
+  "main": "dist/main.js",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "start": "npm run build && electron .",
+    "rebuild": "electron-rebuild -f -w node-pty"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "esbuild": "0.24.2",
+    "monaco-editor": "0.52.2",
+    "node-pty": "1.0.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@electron/rebuild": "^4.0.1",
+    "@types/node": "^22.10.0",
+    "electron": "45.8.2",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.developer-tools</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>O Vitral abre e edita projetos que estão na sua Mesa.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>O Vitral abre e edita seus projetos e lê o cofre do Obsidian do Jarvis em Documentos.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>O Vitral abre arquivos e projetos que estão em Downloads.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>O Vitral usa o microfone para você conversar por voz com o Claude.</string>
+</dict></plist>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Vitral</title>
+<link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-layout="split" data-side="on" data-chat="on" data-panel="off">
+  <header id="top">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#80cbc4"/><stop offset="1" stop-color="#c792ea"/></linearGradient></defs><path d="M13 2 24 8.5v9L13 24 2 17.5v-9Z" fill="url(#g1)"/><path d="M13 2 24 8.5 13 14 2 8.5Z" fill="#fff" opacity=".38"/><path d="M13 14v10L2 17.5v-9Z" fill="#000" opacity=".2"/></svg>
+      <button id="projbtn" class="nd" title="Trocar de projeto (⌘R)"><b id="projname">Vitral</b><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+    <button class="topsearch nd" id="srch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Buscar arquivo ou comando</span><kbd>⌘P</kbd></button>
+    <div class="seg nd" id="lay" role="group" aria-label="Layout">
+      <button data-l="code" title="Só código (⌘1)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span>Código</span></button>
+      <button data-l="split" title="Código e preview (⌘2)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/></svg><span>Lado a lado</span></button>
+      <button data-l="preview" title="Só preview, sem código (⌘3)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Preview</span></button>
+    </div>
+    <button class="ib nd" id="focusb" title="Modo foco: só o código ou só o preview, na tela toda (⌃⌘Z)" aria-label="Modo foco"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg></button>
+    <button class="ib nd" id="termtop" title="Terminal (⌃`)" aria-label="Terminal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/></svg></button>
+    <button class="ib nd" id="chattop" title="Claude (⌘L)" aria-label="Claude"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+  </header>
+
+  <div id="main">
+    <nav id="act" class="glass" aria-label="Atividades">
+      <button class="ib" id="aFiles" title="Explorador (⌘B)" aria-label="Explorador"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg></button>
+      <button class="ib" id="aSearch" title="Buscar em todos os arquivos (⇧⌘F)" aria-label="Buscar"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+      <button class="ib" id="aGit" title="Git (⌃⇧G)" aria-label="Git"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 7.2v9.6M18 11.2c0 4-6 3-11 5.6"/></svg><i class="abadge" id="gitn"></i></button>
+      <button class="ib" id="aVault" title="Cofre" aria-label="Cofre"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2 4 7l2 10 6 5 6-5 2-10Z"/><path d="M12 2v20M4 7l8 5 8-5"/></svg></button>
+      <button class="ib" id="aPrompts" title="Gerador de prompts" aria-label="Gerador de prompts"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M5 4h9l5 5v11H5Z"/><path d="M14 4v5h5"/><path d="m12 11.5.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9Z"/></svg></button>
+      <button class="ib" id="aTerm" title="Terminal (⌃`)" aria-label="Terminal"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/></svg></button>
+      <i class="sp"></i>
+      <button class="ib" id="aChat" title="Claude (⌘L)" aria-label="Claude"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z"/><path d="M19 16c.2 1.6.9 2.3 2.5 2.5-1.6.2-2.3.9-2.5 2.5-.2-1.6-.9-2.3-2.5-2.5 1.6-.2 2.3-.9 2.5-2.5Z"/></svg></button>
+    </nav>
+
+    <aside id="side" class="glass" aria-label="Barra lateral" data-view="files">
+      <div class="view" id="vFiles">
+      <div class="ph"><span id="sidetitle">Projeto</span>
+        <button class="ib s" id="nfile" title="Novo arquivo (⌘N)" aria-label="Novo arquivo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></svg></button>
+        <button class="ib s" id="nfolder" title="Nova pasta" aria-label="Nova pasta"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6M9 13h6"/></svg></button>
+        <button class="ib s" id="collapse" title="Recolher pastas" aria-label="Recolher pastas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 15 5-5 5 5"/></svg></button>
+      </div>
+      <div id="tree" class="tree" role="tree"></div>
+      </div>
+      <div class="view" id="vVault">
+        <div class="ph"><div class="seg sm" id="vtab" role="group" aria-label="Qual memória"><button data-w="mem" title="Memória do Vitral: coisas de TI que o Claude aprendeu">Vitral</button><button data-w="jarvis" title="Cofre do Obsidian do Jarvis: dia a dia">Jarvis</button></div><span><small id="vcount"></small></span><button class="ib s" id="vopen" title="Abrir a pasta" aria-label="Abrir a pasta"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button><button class="ib s" id="vreload" title="Recarregar notas" aria-label="Recarregar notas"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11A8 8 0 1 0 18 17"/><path d="M20 4v7h-7"/></svg></button></div>
+        <div class="sbox"><div class="sfield"><div class="sin"><input id="vq" placeholder="Procurar nota" spellcheck="false" autocomplete="off"></div></div></div>
+        <div id="vtree" class="tree" role="tree"></div>
+        <p class="vhint">Abra uma nota e clique em <b>Conversar sobre esta nota</b>, ou arraste para o chat.</p>
+      </div>
+      <div class="view" id="vPrompts">
+        <div class="ph"><span>Gerador de prompts <small id="pcount"></small></span><button class="ib s" id="popen" title="Abrir a pasta da biblioteca" aria-label="Abrir a pasta da biblioteca"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button><button class="ib s" id="preload" title="Recarregar prompts" aria-label="Recarregar prompts"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11A8 8 0 1 0 18 17"/><path d="M20 4v7h-7"/></svg></button></div>
+        <div class="pgen">
+          <textarea id="pq" rows="3" placeholder="O que você quer criar? Ex.: site para a padaria Pão Dourado, em Caxias, com 3D" spellcheck="true"></textarea>
+          <div class="pgrow"><small>Lê as suas skills antes de escrever</small><button class="pgo" id="pgo" title="Gerar prompt (⌘↩)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="m12 3 1.8 4.6L18.5 9.5l-4.7 1.9L12 16l-1.8-4.6L5.5 9.5l4.7-1.9Z"/><path d="m19 15 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/></svg>Gerar</button></div>
+        </div>
+        <div class="ph pfilt"><div class="seg sm" id="pkind" role="group" aria-label="Tipo de prompt"><button data-t="Desenvolvimento" title="Construir ou mudar código: sites, sistemas, 3D, correções">Desenvolvimento</button><button data-t="Prompts" title="Pesquisa, textos, marketing, melhorar prompts">Prompts</button></div></div>
+        <div id="plist" class="plist" role="list"></div>
+      </div>
+      <div class="view" id="vSearch">
+        <div class="ph"><span>Buscar</span><button class="ib s" id="srclear" title="Limpar" aria-label="Limpar busca"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <div class="sbox">
+          <div class="sfield"><button class="ib s" id="srtog" title="Substituir" aria-label="Mostrar substituir"><svg class="chev" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg></button><div class="sin"><input id="sq" placeholder="Buscar" spellcheck="false" autocomplete="off"><button class="opt" data-o="sCase" id="sCase" title="Diferenciar maiúsculas" aria-pressed="false">Aa</button><button class="opt" data-o="sWord" id="sWord" title="Palavra inteira" aria-pressed="false"><u>ab</u></button><button class="opt" data-o="sRe" id="sRe" title="Expressão regular" aria-pressed="false">.*</button></div></div>
+          <div class="sfield" id="srrow" hidden><i style="width:26px"></i><div class="sin"><input id="sr" placeholder="Substituir por" spellcheck="false" autocomplete="off"><button class="opt" id="sRall" title="Substituir tudo">Tudo</button></div></div>
+          <div class="sfield"><i style="width:26px"></i><div class="sin"><input id="sinc" placeholder="Só em (ex.: src, .ts)" spellcheck="false" autocomplete="off"></div></div>
+        </div>
+        <p class="smeta" id="smeta"></p>
+        <div id="sres" class="tree"></div>
+      </div>
+      <div class="view" id="vGit">
+        <div class="ph"><span>Git <small id="gbranch"></small></span><button class="ib s" id="grefresh" title="Atualizar" aria-label="Atualizar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11A8 8 0 1 0 18 17"/><path d="M20 4v7h-7"/></svg></button></div>
+        <div id="gbody"></div>
+      </div>
+    </aside>
+
+    <section id="center">
+      <div id="work">
+        <div id="edp" class="glass">
+          <div id="tabs" role="tablist"></div>
+          <div id="crumbs"></div>
+          <div id="ed">
+            <div id="edempty" class="empty">
+              <svg width="64" height="64" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 24 8.5v9L13 24 2 17.5v-9Z" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.18)"/></svg>
+              <p>Abra um arquivo pelo explorador ou com <kbd>⌘P</kbd></p>
+            </div>
+            <div id="mdview" class="md" hidden></div>
+            <div id="diffv" hidden><div class="dhead"><span id="dtitle"></span><button class="btn" id="dopen">Abrir arquivo</button><button class="ib s" id="dclose" title="Fechar" aria-label="Fechar diferenças"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="diffhost"></div></div>
+            <div id="imgview" hidden><img id="img" alt=""><p id="imgcap"></p></div>
+            <div id="inl" class="glass">
+              <form id="inlf"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#80cbc4" stroke-width="1.8"><path d="M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z"/></svg><input id="inlq" placeholder="Peça uma mudança neste trecho…" autocomplete="off"><button class="btn pri" id="inlgo">Gerar</button></form>
+              <p id="inlm"></p>
+            </div>
+          </div>
+        </div>
+        <div id="gut" class="gut" role="separator"></div>
+        <div id="pvp" class="glass">
+          <div id="pbar">
+            <button class="ib s" id="pvhome" title="Página inicial do projeto" aria-label="Página inicial"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7M5 10v10h14V10"/></svg></button>
+            <button class="ib s" id="reload" title="Recarregar" aria-label="Recarregar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11A8 8 0 1 0 18 17"/><path d="M20 4v7h-7"/></svg></button>
+            <form class="addr" id="addrf"><i class="live" id="live"></i><input id="addr" spellcheck="false" aria-label="Endereço do preview"></form>
+            <button class="chip" id="devurl" hidden></button>
+            <div class="seg sm" id="dev" role="group" aria-label="Tamanho da tela">
+              <button data-d="full" title="Tela cheia"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/></svg></button>
+              <button data-d="tab" title="Tablet"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/></svg></button>
+              <button data-d="mob" title="Celular"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/></svg></button>
+            </div>
+            <button class="ib s" id="pvext" title="Abrir no navegador" aria-label="Abrir no navegador"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
+          </div>
+          <div id="stage" data-dev="full"><iframe id="frame" title="Preview"></iframe></div>
+        </div>
+      </div>
+      <div id="pgut" class="gut h" role="separator"></div>
+      <div id="panel" class="glass">
+        <div class="ptabs">
+          <button data-p="term" aria-pressed="true">Terminal</button>
+          <button data-p="prob" aria-pressed="false">Problemas <span class="badge" id="probn"></span></button>
+          <button data-p="con" aria-pressed="false">Console <span class="badge" id="errn"></span></button>
+          <i class="sp"></i>
+          <button class="ib s" id="pclear" title="Limpar" aria-label="Limpar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/></svg></button>
+          <button class="ib s" id="pnew" title="Reiniciar terminal" aria-label="Reiniciar terminal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11A8 8 0 1 0 18 17"/><path d="M20 4v7h-7"/></svg></button>
+          <button class="ib s" id="pclose" title="Fechar painel" aria-label="Fechar painel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div id="termhost"></div>
+        <div id="logs" hidden></div>
+        <div id="probs" hidden></div>
+      </div>
+    </section>
+
+    <div id="gut2" class="gut" role="separator"></div>
+    <aside id="chat" class="glass" aria-label="Claude">
+      <div class="ph ch">
+        <span class="mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2c.7 5.4 2.6 7.3 8 8-5.4.7-7.3 2.6-8 8-.7-5.4-2.6-7.3-8-8 5.4-.7 7.3-2.6 8-8Z"/></svg></span>
+        <span class="ct">Claude Code <small id="cst"></small></span>
+        <button class="ib s" id="cset" title="Ajustes do Claude" aria-label="Ajustes do Claude"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        <button class="ib s" id="newc" title="Nova conversa" aria-label="Nova conversa"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div id="settings" class="glass pop" hidden>
+        <label class="tg"><input type="checkbox" id="optConn"><span><b>Conectores da conta</b><small>Gmail, Drive, Agenda e outros conectores do claude.ai</small></span></label>
+        <label class="tg"><input type="checkbox" id="optChrome"><span><b>Claude no Chrome</b><small>Navegar e agir em sites no seu Chrome, como o WhatsApp Web (precisa da extensão)</small></span></label>
+        <label class="tg"><input type="checkbox" id="optThink"><span><b>Pensar mais (ultrathink)</b><small>O Claude raciocina mais antes de agir. Mais lento, melhor para coisas difíceis</small></span></label>
+        <div class="row2"><span>Skills</span><button class="btn" id="skReload" style="height:28px">Atualizar lista</button></div>
+        <p class="hint" id="cinfo"></p>
+      </div>
+      <div id="msgs" aria-live="polite"></div>
+      <div id="comp">
+        <div id="mpop" class="glass" hidden><div class="mh" id="mhead"></div><div id="mlist"></div></div>
+        <div id="vstat" hidden></div>
+        <div id="atts"></div>
+        <textarea id="q" rows="2" placeholder="Peça algo ao Claude…  @ cita arquivo · / usa skill · cole ou arraste imagens" aria-label="Mensagem para o Claude"></textarea>
+        <div class="crow">
+          <button class="ib s" id="attb" title="Anexar arquivo ou imagem" aria-label="Anexar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg></button>
+          <button class="ib s" id="atb" title="Citar arquivo (@)" aria-label="Citar arquivo"><b style="font:600 14px var(--ui)">@</b></button>
+          <button class="ib s" id="slb" title="Usar uma skill (/)" aria-label="Usar skill"><b style="font:600 14px var(--ui)">/</b></button>
+          <button class="ib s" id="mic" title="Conversar por voz (⌥⌘V)" aria-label="Conversar por voz" aria-pressed="false" data-st="off"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button class="chip" id="ctxb" aria-pressed="true" title="Mandar o arquivo aberto e a seleção como contexto"></button>
+          <i class="fl"></i>
+          <button id="send" aria-label="Enviar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+        </div>
+        <div class="crow2">
+          <label class="sel" title="Modelo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z"/></svg><select id="model" aria-label="Modelo">
+            <optgroup label="Opus"><option value="claude-opus-5-5">Opus 5.5</option><option value="claude-opus-4-8">Opus 4.8</option></optgroup>
+            <optgroup label="Outros"><option value="claude-fable-5-2">Fable 5.2</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option></optgroup>
+          </select></label>
+          <label class="sel" title="Esforço: quanto o Claude pensa e trabalha antes de responder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18h3V12H4zM10.5 18h3V8h-3zM17 18h3V4h-3z"/></svg><select id="effort" aria-label="Esforço"><option value="">Padrão</option><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Alto</option><option value="xhigh">Muito alto</option><option value="max">Máximo</option></select></label>
+          <label class="sel" title="Permissões"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/></svg><select id="perm" aria-label="Permissões"><option value="ask">Pedir aprovação</option><option value="all">Liberar tudo</option></select></label>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer id="status" class="glass">
+    <span id="sproj"></span>
+    <button id="sgit" hidden></button>
+    <span id="ssave"><i class="dot"></i><b>Salvo</b></span>
+    <button id="sauto" title="Salvar automaticamente quando você muda algo"></button>
+    <button id="sprob">0 problemas</button>
+    <i class="fl"></i>
+    <span id="spos"></span>
+    <span id="slang"></span>
+    <span id="sai"><i class="dot"></i>Claude Code</span>
+  </footer>
+</div>
+
+<div id="welcome" hidden>
+  <div class="wbox glass">
+    <svg width="54" height="54" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 24 8.5v9L13 24 2 17.5v-9Z" fill="url(#g1)"/><path d="M13 2 24 8.5 13 14 2 8.5Z" fill="#fff" opacity=".38"/><path d="M13 14v10L2 17.5v-9Z" fill="#000" opacity=".2"/></svg>
+    <h1>Vitral</h1>
+    <p class="lead">Editor de código com o Claude Code dentro. Abra uma pasta ou comece um projeto novo.</p>
+    <form id="newf" class="wrow"><input id="newname" placeholder="Nome do projeto novo" autocomplete="off"><button class="btn pri">Criar projeto</button><button type="button" class="btn" id="openf">Abrir pasta…</button></form>
+    <label class="tg wgh"><input type="checkbox" id="newgh"><span><b>Já criar no GitHub</b><small>Cria um repositório privado na sua conta e envia o projeto</small></span></label>
+    <div class="wcols">
+      <div><h4>Recentes</h4><div id="wrecent" class="wlist"></div></div>
+      <div><h4>Meus projetos</h4><div id="wjarvis" class="wlist"></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="pal" role="dialog" aria-label="Buscar"><div class="glass"><input id="palq" placeholder="Nome do arquivo…  ( > para comandos )" autocomplete="off"><div id="pall"></div></div></div>
+<div id="toast" class="glass" role="status"><span id="tmsg"></span><button id="tbtn">Desfazer</button></div>
+<input type="file" id="filein" multiple hidden>
+
+<script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
