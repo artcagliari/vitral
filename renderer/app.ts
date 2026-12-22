@@ -10,9 +10,9 @@ const app = $('#app');
 
 // ---------------------------------------------------------------- estado
 const load = <T>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? { ...d, ...JSON.parse(v) } : d; } catch { return d; } };
-const UI = load('vitral:ui', { layout: 'split', side: true, chatOpen: true, panel: false, ptab: 'term', ef: 0.5, cw: 0, ph: 240, dev: 'full', model: 'claude-opus-5-5', perm: 'ask', ctx: true, conn: true, chrome: false, effort: '', vOpen: false,
+const UI = load('vitral:ui', { layout: 'split', side: true, chatOpen: true, panel: false, ptab: 'term', ef: 0.5, cw: 0, ph: 240, dev: 'full', model: 'claude-opus-5-6', perm: 'ask', ctx: true, conn: true, chrome: false, effort: '', vOpen: false,
   autosave: true, vtab: 'mem', pkind: 'Desenvolvimento', focus: false, view: 'files', think: false, wrap: false, minimap: true, sCase: false, sWord: false, sRe: false });
-const MODEL_ALIAS: Record<string, string> = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
+const MODEL_ALIAS: Record<string, string> = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' };
 if (MODEL_ALIAS[UI.model]) UI.model = MODEL_ALIAS[UI.model];
 const saveUI = () => { try { localStorage.setItem('vitral:ui', JSON.stringify(UI)); } catch { /* cheio */ } };
 
@@ -524,7 +524,7 @@ $('#inlq').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInl
   const model = ed.getModel(), range = ed.getSelection(), sel = model.getValueInRange(range), file = S.active!;
   inlBusy = true; ($('#inlgo') as HTMLButtonElement).disabled = true; $('#inlm').textContent = 'O Claude está escrevendo…';
   try {
-    const text = await api.claudeInline({ file, lang: LNAME[lang(file)] || 'texto', full: model.getValue(), selection: sel, line: range.startLineNumber, ask, model: /opus|fable/.test(UI.model) ? 'claude-sonnet-5-5' : UI.model });
+    const text = await api.claudeInline({ file, lang: LNAME[lang(file)] || 'texto', full: model.getValue(), selection: sel, line: range.startLineNumber, ask, model: /opus|fable/.test(UI.model) ? 'claude-sonnet-5-6' : UI.model });
     if (ed.getModel() === model) { ed.pushUndoStop(); ed.executeEdits('claude', [{ range, text, forceMoveMarkers: true }]); ed.pushUndoStop(); }
     $('#inl').classList.remove('show'); ed.focus();
     toast('Trecho editado pelo Claude', () => { ed.focus(); ed.trigger('claude', 'undo', null); });
