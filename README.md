@@ -14,6 +14,7 @@ Nasceu de um incômodo: copiar do chat, colar no editor, repetir. No Vitral o ag
 ## Recursos
 
 - **Claude Code de verdade dentro do editor**: chat com o agente ao lado do código, com escolha de modelo e de nível de esforço.
+- **ChatGPT Image como ferramenta do Claude**: você fala só com o Claude; quando o trabalho pede imagem (textura para 3D, foto, fundo), ele chama o ChatGPT pelo Codex, com o login da assinatura e sem chave de API.
 - **Mudança por trecho**: seleciona um pedaço do código, pede a alteração e revisa a **diferença** antes de aceitar.
 - **Editor Monaco** (o mesmo motor do VS Code) com explorador de arquivos.
 - **Preview ao vivo** do projeto, com troca de tamanho de tela (desktop / celular).
@@ -32,6 +33,7 @@ Nasceu de um incômodo: copiar do chat, colar no editor, repetir. No Vitral o ag
 src/                 processo principal (Node/Electron)
   main.ts            projetos, arquivos, Claude Code, git/gh, terminal, voz, memória
   approval.ts        ponte de aprovação de comandos do agente
+  image.ts           ponte do ChatGPT Image (Codex CLI) para o Claude
   preload.ts         API segura exposta para a interface (contextBridge)
 renderer/            interface
   index.html
@@ -46,7 +48,7 @@ Stack: **Electron**, **TypeScript**, **esbuild**, **Monaco Editor**, **xterm.js*
 
 ## Rodando localmente
 
-Requisitos: macOS em Apple Silicon, Node 20+, o Claude Code instalado e logado e, para publicar, o [GitHub CLI](https://cli.github.com) (`gh auth login`).
+Requisitos: macOS em Apple Silicon, Node 20+, o Claude Code instalado e logado e, para publicar, o [GitHub CLI](https://cli.github.com) (`gh auth login`). Para gerar imagens, o Codex (CLI ou a extensão oficial da OpenAI no VS Code) com login do ChatGPT.
 
 ```bash
 npm install

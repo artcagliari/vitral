@@ -320,6 +320,7 @@ function describe(name: string, input: any): [string, string, string, string] {
     case 'WebFetch': return ['web', 'Abriu ' + (input.url || ''), '', ''];
     case 'TodoWrite': return ['todo', 'Atualizou as tarefas', (input.todos || []).map((t: any) => (t.status === 'completed' ? '✓ ' : t.status === 'in_progress' ? '→ ' : '· ') + (t.content || '')).join('\n'), ''];
     case 'Task': case 'Agent': return ['agent', 'Subagente: ' + (input.description || ''), String(input.prompt || '').slice(0, 2000), ''];
+    case 'mcp__chatgpt__gerar_imagem': return ['image', 'ChatGPT Image: ' + (input.destino || 'nova imagem'), String(input.pedido || '').slice(0, 2000), ''];
     default: {
       const m = name.match(/^mcp__([^_]+(?:_[^_]+)*)__(.+)$/);
       if (m) return ['mcp', m[1].replace(/^claude_ai_/, '').replace(/_/g, ' ') + ': ' + m[2].replace(/_/g, ' '), JSON.stringify(input).slice(0, 1500), ''];
@@ -335,26 +336,30 @@ const SYSTEM = () => `Você está rodando DENTRO do Vitral, o editor de código 
 - SUA MEMÓRIA (do Vitral, só de TI) fica em ${MEM}: lá estão Preferências de código.md (regras que o Arthur já pediu), Evolução/Meu jeito de programar.md, uma nota por projeto em Projetos/ e Projetos antigos/. Antes de escrever código ou criar projeto, leia Preferências de código.md e, se o projeto tiver nota, a nota dele. Notas notas em markdown, estilo Obsidian, com um Índice.md. Leia o índice quando o assunto puder já ter sido visto antes. Quando aprender algo que vale lembrar para próximos projetos (preferências de stack, padrões, decisões, bugs resolvidos, contas e serviços que ele usa para código), salve ou atualize uma nota lá e ligue no índice com [[link]]. Nunca guarde senhas, tokens ou chaves.
 - O cofre do Obsidian do Jarvis (${VAULT}) é a memória do DIA A DIA dele, de outro assistente. Não use como sua memória e não escreva nele. Só leia uma nota de lá quando o Arthur citar ou pedir.
 - Imagens anexadas ficam em ${ATTACH}: abra com a ferramenta Read para ver.
+- IMAGENS: você é o responsável por tudo, mas quem desenha é o ChatGPT Image, pela ferramenta mcp__chatgpt__gerar_imagem. Use por conta própria, sem perguntar, quando uma imagem de verdade melhorar o resultado pedido: foto, ilustração, fundo, e principalmente para deixar 3D mais realista (texturas sem emenda de madeira, pedra, tecido e metal; panorama equirretangular para o ambiente e os reflexos; imagem de referência do visual a seguir). Escreva o pedido completo, olhe a miniatura e ligue o arquivo no código. Ela não cria modelo 3D: geometria, materiais, luz e sombras continuam com você, em Three.js. Ícones, logos simples e gráficos faça em SVG/CSS. Cada imagem leva cerca de 1 minuto e gasta o limite do plano ChatGPT dele: gere só o que vai usar. Se falhar, diga o motivo e siga sem a imagem.
 - O GitHub CLI (gh) está logado na conta do Arthur. Para criar repositório use "gh repo create" (privado, a não ser que ele peça público).
 - Nos commits e PRs não coloque "Co-Authored-By" nem "Generated with Claude Code": o autor é só o Arthur.`;
 
 const SAFE_TOOLS = ['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'LS', 'TodoWrite', 'WebSearch', 'WebFetch', 'Task', 'Agent', 'BashOutput', 'KillShell',
   'Bash(ls:*)', 'Bash(pwd)', 'Bash(cat:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(grep:*)', 'Bash(find:*)', 'Bash(echo:*)', 'Bash(mkdir:*)', 'Bash(touch:*)', 'Bash(cp:*)',
-  'Bash(npm:*)', 'Bash(npx:*)', 'Bash(node:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)', 'Bash(bun:*)', 'Bash(tsc:*)', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(lsof:*)', 'Bash(curl:*)'];
+  'Bash(npm:*)', 'Bash(npx:*)', 'Bash(node:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)', 'Bash(bun:*)', 'Bash(tsc:*)', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(lsof:*)', 'Bash(curl:*)', 'mcp__chatgpt__gerar_imagem'];
 
-function claudeArgs(o: SendOpts, sid: string | null) {
+function claudeArgs(o: SendOpts, sid: string | null, dir: string) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--append-system-prompt', SYSTEM() + (o.context ? '\n\nContexto do editor agora:\n' + o.context : ''),
     '--settings', JSON.stringify({ includeCoAuthoredBy: false, attribution: { commit: '', pr: '' } })];
   for (const d of [MEM, VAULT, ATTACH]) if (fs.existsSync(d)) args.push('--add-dir', d);
   if (o.model) args.push('--model', o.model);
   if (o.effort) args.push('--effort', o.effort);
+  // ChatGPT Image: o Claude chama quando o pedido precisa de imagem, nos dois modos de permissão
+  const mcpServers: Record<string, unknown> = { chatgpt: { command: process.execPath, args: [path.join(__dirname, 'image.js')], env: { ELECTRON_RUN_AS_NODE: '1', PATH: PATH_ENV, VITRAL_ROOT: dir, VITRAL_ATTACH: ATTACH } } };
   if (o.perm === 'all') args.push('--dangerously-skip-permissions');
   else {
     args.push('--permission-mode', 'acceptEdits', '--allowedTools', SAFE_TOOLS.join(','));
-    args.push('--mcp-config', JSON.stringify({ mcpServers: { vitral: { command: process.execPath, args: [path.join(__dirname, 'approval.js')], env: { ELECTRON_RUN_AS_NODE: '1', VITRAL_PORT: String(apiPort), VITRAL_TOKEN: apiToken } } } }));
+    mcpServers.vitral = { command: process.execPath, args: [path.join(__dirname, 'approval.js')], env: { ELECTRON_RUN_AS_NODE: '1', VITRAL_PORT: String(apiPort), VITRAL_TOKEN: apiToken } };
     args.push('--permission-prompt-tool', 'mcp__vitral__aprovar');
   }
+  args.push('--mcp-config', JSON.stringify({ mcpServers }));
   if (!o.connectors) args.push('--strict-mcp-config');
   if (o.chrome) args.push('--chrome');
   if (sid) args.push('--resume', sid);
@@ -373,15 +378,17 @@ function runClaude(o: SendOpts) {
   const sid = cfg.sessions[dir] || null;
   const env: Record<string, string> = { ...process.env as Record<string, string>, PATH: PATH_ENV };
   if (!o.connectors) env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
+  env.MCP_TOOL_TIMEOUT = String(20 * 60 * 1000); // imagem leva cerca de 1 min, e elas entram em fila
   delete env.ELECTRON_RUN_AS_NODE;
   note(`claude: ${bin} (${o.model}, ${o.perm}) em ${dir}`);
-  const proc = spawn(bin, claudeArgs(o, sid), { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const proc = spawn(bin, claudeArgs(o, sid, dir), { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'] });
   claudeProc = proc;
   proc.stdin!.end(o.text);
   send('claude:event', { type: 'start', turn });
   let buf = '', err = '', gotDelta = false, result = false;
   const projRoot = dir;
   const tools = new Map<string, string>();
+  const images = new Set<string>();
   proc.stdout!.on('data', (chunk: Buffer) => {
     buf += chunk.toString('utf8');
     let i: number;
@@ -415,6 +422,7 @@ function runClaude(o: SendOpts) {
             try { snap.set(fp, fs.existsSync(fp) ? fs.readFileSync(fp, 'utf8') : null); } catch { /* sem snapshot */ }
           }
           tools.set(b.id, fp);
+          if (b.name === 'mcp__chatgpt__gerar_imagem') images.add(b.id);
           send('claude:event', { type: 'tool', id: b.id, name: b.name, cat, summary, detail, file: fp && projRoot && inside(projRoot, fp) ? path.relative(projRoot, fp).split(path.sep).join('/') : null });
         }
       }
@@ -427,7 +435,7 @@ function runClaude(o: SendOpts) {
           let out = '';
           if (typeof b.content === 'string') out = b.content;
           else if (Array.isArray(b.content)) out = b.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('\n');
-          send('claude:event', { type: 'tool_done', id: b.tool_use_id, ok: !b.is_error, output: out.slice(0, 6000) });
+          send('claude:event', { type: 'tool_done', id: b.tool_use_id, ok: !b.is_error, output: out.slice(0, 6000), file: !b.is_error && images.has(b.tool_use_id) ? out.match(/^Imagem salva em: (.+)$/m)?.[1] : undefined });
         }
       }
       return;

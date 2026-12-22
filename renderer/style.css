@@ -183,7 +183,7 @@ body.dragv{cursor:row-resize}
 .tool pre{margin:0;padding:8px 10px;border-top:1px solid var(--line);max-height:260px;overflow:auto;font:11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:#b9c5c8;background:rgba(0,0,0,.25)}
 .tool pre.o{color:#9aa7aa}
 .tool .ic{width:16px;display:grid;place-items:center;color:var(--mute)}
-.tool.edit .ic{color:var(--acc2)}.tool.bash .ic{color:var(--green)}.tool.web .ic{color:var(--blue)}.tool.mcp .ic{color:var(--orange)}.tool.read .ic,.tool.search .ic{color:var(--acc)}
+.tool.edit .ic{color:var(--acc2)}.tool.bash .ic{color:var(--green)}.tool.web .ic,.tool.image .ic{color:var(--blue)}.tool.mcp .ic{color:var(--orange)}.tool.read .ic,.tool.search .ic{color:var(--acc)}
 .tool .fl{font-size:11.5px;color:var(--acc);padding:0 4px;border-radius:5px}
 .tool .fl:hover{background:rgba(128,203,196,.12)}
 .appr{border-radius:12px;padding:10px 12px;background:rgba(255,203,107,.08);border:1px solid rgba(255,203,107,.28)}

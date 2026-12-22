@@ -72,6 +72,7 @@ const CAT: Record<string, string> = {
   web: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
   todo: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 7 2 2 4-4M4 17l2 2 4-4M13 7h7M13 17h7"/></svg>',
   agent: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>',
+  image: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>',
   mcp: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0ZM12 17v4"/></svg>',
   tool: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-2-2Z"/></svg>',
 };
@@ -982,7 +983,7 @@ api.onClaude((ev: any) => {
     case 'text_delta': lastText().t += ev.text; break;
     case 'text': { const l = lastText(); l.t += (l.t ? '\n\n' : '') + ev.text; break; }
     case 'tool': c.parts.push({ k: 'tool', id: ev.id, name: ev.name, cat: ev.cat, summary: ev.summary, detail: ev.detail || '', file: ev.file }); if (ev.file) flash.add(ev.file); break;
-    case 'tool_done': for (const p of c.parts) if (p.k === 'tool' && p.id === ev.id) { p.ok = ev.ok; p.out = ev.output; } break;
+    case 'tool_done': for (const p of c.parts) if (p.k === 'tool' && p.id === ev.id) { p.ok = ev.ok; p.out = ev.output; if (ev.file) { p.file = ev.file; flash.add(ev.file); } } break;
     case 'approval': (cur || c).parts.push({ k: 'appr', id: ev.id, name: ev.name, summary: ev.summary, detail: ev.detail, state: 'wait' }); if (!UI.chatOpen) toggleChat(); if (V.on) api.voiceSay('Preciso que você aprove na tela: ' + speakable(ev.summary || '')); break;
     case 'approval_gone': for (const p of c.parts) if (p.k === 'appr' && p.id === ev.id && p.state === 'wait') p.state = 'gone'; break;
     case 'result': {
