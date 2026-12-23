@@ -9,7 +9,7 @@ npx tsc --noEmit -p .
 
 echo "→ Empacotando o app"
 npx @electron/packager . Vitral --platform=darwin --arch=arm64 --icon=icon.icns \
-  --app-bundle-id=com.arthur.vitral --app-version=1.4.0 --extend-info=extend.plist \
+  --app-bundle-id=com.arthur.vitral --app-version=1.5.1 --extend-info=extend.plist \
   --ignore='^/(src|pacote|icon\.svg|montar-app\.sh|extend\.plist|build\.mjs|tsconfig\.json|renderer/app\.ts)' \
   --ignore='^/node_modules/monaco-editor/(esm|dev|min-maps)' \
   --no-asar --overwrite --out=pacote >/dev/null

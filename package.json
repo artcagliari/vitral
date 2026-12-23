@@ -1,7 +1,7 @@
 {
   "name": "vitral",
   "productName": "Vitral",
-  "version": "1.4.0",
+  "version": "1.5.1",
   "description": "Editor de código com o Claude Code integrado",
   "main": "dist/main.js",
   "private": true,

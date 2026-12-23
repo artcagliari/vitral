@@ -55,7 +55,7 @@
         <div class="ph"><span>Gerador de prompts <small id="pcount"></small></span><button class="ib s" id="popen" title="Abrir a pasta da biblioteca" aria-label="Abrir a pasta da biblioteca"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button><button class="ib s" id="preload" title="Recarregar prompts" aria-label="Recarregar prompts"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11A8 8 0 1 0 18 17"/><path d="M20 4v7h-7"/></svg></button></div>
         <div class="pgen">
           <textarea id="pq" rows="3" placeholder="O que você quer criar? Ex.: site para a padaria Pão Dourado, em Caxias, com 3D" spellcheck="true"></textarea>
-          <div class="pgrow"><small>Lê as suas skills antes de escrever</small><button class="pgo" id="pgo" title="Gerar prompt (⌘↩)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="m12 3 1.8 4.6L18.5 9.5l-4.7 1.9L12 16l-1.8-4.6L5.5 9.5l4.7-1.9Z"/><path d="m19 15 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/></svg>Gerar</button></div>
+          <div class="pgrow"><small id="phint" aria-live="polite">Um Claude só para isto, separado do chat</small><button class="pgo" id="pgo" title="Gerar prompt (⌘↩)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="m12 3 1.8 4.6L18.5 9.5l-4.7 1.9L12 16l-1.8-4.6L5.5 9.5l4.7-1.9Z"/><path d="m19 15 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/></svg><span>Gerar</span></button></div>
         </div>
         <div class="ph pfilt"><div class="seg sm" id="pkind" role="group" aria-label="Tipo de prompt"><button data-t="Desenvolvimento" title="Construir ou mudar código: sites, sistemas, 3D, correções">Desenvolvimento</button><button data-t="Prompts" title="Pesquisa, textos, marketing, melhorar prompts">Prompts</button></div></div>
         <div id="plist" class="plist" role="list"></div>
@@ -148,6 +148,7 @@
       <div id="comp">
         <div id="mpop" class="glass" hidden><div class="mh" id="mhead"></div><div id="mlist"></div></div>
         <div id="vstat" hidden></div>
+        <div id="fila" aria-live="polite"></div>
         <div id="atts"></div>
         <textarea id="q" rows="2" placeholder="Peça algo ao Claude…  @ cita arquivo · / usa skill · cole ou arraste imagens" aria-label="Mensagem para o Claude"></textarea>
         <div class="crow">

@@ -20,7 +20,10 @@ Nasceu de um incômodo: copiar do chat, colar no editor, repetir. No Vitral o ag
 - **Preview ao vivo** do projeto, com troca de tamanho de tela (desktop / celular).
 - **Terminal integrado** (xterm.js + node-pty).
 - **Aprovações**: comandos sensíveis do agente passam por uma ponte de aprovação antes de rodar.
-- **Skills**: atalhos com `/` para instruções prontas (efeito 3D com Three.js, front-end premium, publicação etc.).
+- **Skills**: atalhos com `/` só para programação (efeito 3D com Three.js, front-end premium, publicação etc.). As outras instaladas no computador ficam escondidas aqui, sem ser apagadas.
+- **Plugins só do Vitral**: qualquer plugin do Claude Code colocado na pasta `plugins` dos dados do app carrega sozinho.
+- **Mensagens no meio do trabalho**: dá para escrever enquanto o Claude trabalha; a mensagem entra na fila, ele lê na próxima etapa e ajusta o que está fazendo.
+- **Gerador de prompts**: um Claude separado escreve e guarda prompts sem ocupar o chat.
 - **Memória de programador**: uma pasta de notas em Markdown (compatível com Obsidian) com preferências de código e decisões dos projetos, que o agente consulta.
 - **Git e GitHub**: commit, push e sync, e criação do repositório pelo GitHub CLI em dois cliques.
 - **Comando por voz**: fala o pedido no microfone usando o ouvido (Whisper) do [Jarvis](https://github.com/artcagliari/jarvis).

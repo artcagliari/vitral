@@ -212,6 +212,14 @@ body.dragv{cursor:row-resize}
 #comp{margin:0 10px 10px;padding:8px 10px 8px;border-radius:14px;background:rgba(0,0,0,.34);border:1px solid var(--line);flex:none}
 #comp:focus-within{border-color:rgba(128,203,196,.45)}
 #comp.drop{border-color:var(--acc);background:rgba(128,203,196,.08)}
+#fila{display:flex;flex-direction:column;gap:4px}
+#fila:not(:empty){margin-bottom:8px}
+.qmsg{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border-radius:10px;background:rgba(128,203,196,.08);border:1px dashed rgba(128,203,196,.32);font-size:12.5px}
+.qmsg .spin{width:10px;height:10px;flex:none;border-radius:50%;border:2px solid rgba(128,203,196,.25);border-top-color:var(--acc);animation:sp .8s linear infinite}
+.qmsg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qmsg small{color:var(--mute);font-size:11px;white-space:nowrap}
+.qmsg button{width:22px;height:22px;border-radius:7px;color:var(--mute);flex:none}
+.qmsg button:hover{background:rgba(255,255,255,.1);color:var(--ink)}
 #atts{display:flex;gap:6px;flex-wrap:wrap}
 #atts:not(:empty){margin-bottom:6px}
 .att{position:relative;display:flex;align-items:center;gap:6px;height:44px;padding:0 8px 0 4px;border-radius:9px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-size:12px;max-width:180px}
@@ -413,7 +421,10 @@ body.welcome #stage,body.welcome #ed{visibility:hidden}
 #pq{width:100%;resize:none;border:0;outline:0;background:none;font-size:12.5px;line-height:1.45;min-height:54px;max-height:160px;color:var(--ink)}
 #pq::placeholder{color:var(--dim)}
 .pgrow{display:flex;align-items:center;gap:8px}
-.pgrow small{flex:1;color:var(--dim);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgrow small{flex:1;color:var(--mute);font-size:11px;line-height:1.35}
+.pgrow small.run,.pgrow small.ok{color:var(--acc)}.pgrow small.bad{color:var(--err)}
+.pgo.stop{background:rgba(240,113,120,.92)}
+.pitem.new{border-color:rgba(128,203,196,.45)}
 .pgo{height:28px;padding:0 12px 0 10px;border-radius:9px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#0b1414;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 18px -8px rgba(199,146,234,.7);transition:filter .15s,transform .15s cubic-bezier(.34,1.56,.64,1)}
 .pgo:hover{filter:brightness(1.08);transform:translateY(-1px)}
 .pgo:disabled{opacity:.5;filter:grayscale(.6);transform:none}

@@ -18,9 +18,12 @@ if (!app.isPackaged && process.env.VITRAL_DATA) app.setPath('userData', path.joi
 const ATTACH = path.join(DATA, 'anexos');
 const CONFIG_FILE = path.join(DATA, 'config.json');
 const LOG = path.join(HOME, 'Library/Logs/Vitral.log');
+// plugins do Claude Code que valem só dentro do Vitral: uma pasta por plugin
+const PLUGINS = path.join(DATA, 'plugins');
+const SKILLS_FILE = path.join(DATA, 'skills.json'); // lista em uso, lida pelo gerador de prompts
 const VAULT = path.join(HOME, 'Documents/Jarvis/Cofre');
 // memória do Vitral (coisas de TI), separada do cofre do Jarvis (dia a dia)
-const MEM = path.join(HOME, 'Documents/Vitral Memória');
+const MEM = (!app.isPackaged && process.env.VITRAL_MEM) || path.join(HOME, 'Documents/Vitral Memória');
 const JARVIS_MOTOR = path.join(HOME, 'Library/Application Support/Jarvis/motor');
 const JARVIS_PROJ = path.join(HOME, 'Documents/Jarvis/Projetos');
 const MY_PROJ = (!app.isPackaged && process.env.VITRAL_PROJ) || path.join(HOME, 'Documents/Vitral');
@@ -31,14 +34,14 @@ fs.mkdirSync(ATTACH, { recursive: true });
 if (!fs.existsSync(MEM)) {
   try {
     fs.mkdirSync(MEM, { recursive: true });
-    fs.writeFileSync(path.join(MEM, 'Índice.md'), '# Memória do Vitral\n\nO que o Claude aprendeu sobre o Arthur como programador: stack preferida, padrões de código, decisões de projeto e problemas já resolvidos.\nÉ separada do cofre do Jarvis, que é para o dia a dia.\n\n## Notas\n\n- [[Preferências de código]]\n');
+    fs.writeFileSync(path.join(MEM, 'Índice.md'), '# Memória do Vitral\n\nO que o Claude aprendeu sobre o Artur como programador: stack preferida, padrões de código, decisões de projeto e problemas já resolvidos.\nÉ separada do cofre do Jarvis, que é para o dia a dia.\n\n## Notas\n\n- [[Preferências de código]]\n');
     fs.writeFileSync(path.join(MEM, 'Preferências de código.md'), '# Preferências de código\n\n- Prefere projetos em TypeScript/JavaScript/Node, não só HTML e CSS.\n- Visual caprichado: tema escuro, vidro líquido, estilo Material.\n- Commits sem linha de co-autor.\n');
   } catch { /* sem memória */ }
 }
 const note = (t: string) => { try { fs.appendFileSync(LOG, `[${new Date().toLocaleString('pt-BR')}] ${t}\n`); } catch { /* sem log */ } };
 
 // ---------------------------------------------------------------- config
-type Config = { recent: string[]; last?: string; sessions: Record<string, string>; claudeBin?: string };
+type Config = { recent: string[]; last?: string; sessions: Record<string, string>; claudeBin?: string; hidden?: { skills: string[]; plugins: string[] }; skillsExtra?: string[] };
 let cfg: Config = { recent: [], sessions: {} };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) }; } catch { /* primeira vez */ }
 // projetos que eram do Jarvis agora moram em Documentos/Vitral: corrige os recentes
@@ -265,6 +268,12 @@ function findClaude(): string | null {
 
 type SendOpts = { text: string; context: string; model: string; perm: 'ask' | 'all'; chrome: boolean; connectors: boolean; effort: string };
 let claudeProc: ChildProcess | null = null;
+// mensagens escritas para o Claude que está trabalhando: ele lê cada uma entre uma etapa e outra
+const waiting = new Set<string>();
+const toClaude = (p: ChildProcess, o: unknown) => { if (p.stdin?.writable) { p.stdin.write(JSON.stringify(o) + '\n'); return true; } return false; };
+const userMsg = (text: string, uuid: string) => ({ type: 'user', uuid, session_id: '', parent_tool_use_id: null, message: { role: 'user', content: text } });
+// o contexto vai na mensagem, não no prompt de sistema: numa conversa retomada o Claude Code reaproveita o de antes
+const withContext = (o: { text: string; context: string }) => (o.context && !/^\/(compact|init)\b/.test(o.text) ? `${o.text}\n\n<contexto_do_editor>\n${o.context}\n</contexto_do_editor>` : o.text);
 const snapshots = new Map<string, Map<string, string | null>>();
 const approvals = new Map<string, (d: { allow: boolean; message?: string }) => void>();
 let apiServer: http.Server | null = null;
@@ -329,25 +338,27 @@ function describe(name: string, input: any): [string, string, string, string] {
   }
 }
 
-const SYSTEM = () => `Você está rodando DENTRO do Vitral, o editor de código desktop do Arthur (parecido com o VS Code e o Cursor). Fale português do Brasil, direto e curto.
+const SYSTEM = () => `Você está rodando DENTRO do Vitral, o editor de código desktop do Artur (parecido com o VS Code e o Cursor). Fale português do Brasil, direto e curto.
 - O projeto aberto é a pasta de trabalho atual (${root || MEM + ', porque nenhum projeto está aberto: é a memória do Vitral'}). O usuário vê o editor e um preview ao vivo: quando você muda arquivos, o editor e o preview atualizam sozinhos. Não precisa colar o código inteiro na resposta; diga em poucas frases o que mudou.
 - Preview: o Vitral serve a pasta do projeto num servidor local e compila .ts/.tsx na hora (sem npm). Para projetos com package.json (Vite, Next etc.), rode o servidor de desenvolvimento pelo Bash em segundo plano e diga a URL: o usuário abre no preview.
-- O Arthur prefere projetos em TypeScript/JavaScript/Node, bem caprichados no visual.
-- SUA MEMÓRIA (do Vitral, só de TI) fica em ${MEM}: lá estão Preferências de código.md (regras que o Arthur já pediu), Evolução/Meu jeito de programar.md, uma nota por projeto em Projetos/ e Projetos antigos/. Antes de escrever código ou criar projeto, leia Preferências de código.md e, se o projeto tiver nota, a nota dele. Notas notas em markdown, estilo Obsidian, com um Índice.md. Leia o índice quando o assunto puder já ter sido visto antes. Quando aprender algo que vale lembrar para próximos projetos (preferências de stack, padrões, decisões, bugs resolvidos, contas e serviços que ele usa para código), salve ou atualize uma nota lá e ligue no índice com [[link]]. Nunca guarde senhas, tokens ou chaves.
-- O cofre do Obsidian do Jarvis (${VAULT}) é a memória do DIA A DIA dele, de outro assistente. Não use como sua memória e não escreva nele. Só leia uma nota de lá quando o Arthur citar ou pedir.
+- O Artur prefere projetos em TypeScript/JavaScript/Node, bem caprichados no visual.
+- SUA MEMÓRIA (do Vitral, só de TI) fica em ${MEM}: lá estão Preferências de código.md (regras que o Artur já pediu), Evolução/Meu jeito de programar.md, uma nota por projeto em Projetos/ e Projetos antigos/. Antes de escrever código ou criar projeto, leia Preferências de código.md e, se o projeto tiver nota, a nota dele. Notas notas em markdown, estilo Obsidian, com um Índice.md. Leia o índice quando o assunto puder já ter sido visto antes. Quando aprender algo que vale lembrar para próximos projetos (preferências de stack, padrões, decisões, bugs resolvidos, contas e serviços que ele usa para código), salve ou atualize uma nota lá e ligue no índice com [[link]]. Nunca guarde senhas, tokens ou chaves.
+- O cofre do Obsidian do Jarvis (${VAULT}) é a memória do DIA A DIA dele, de outro assistente. Não use como sua memória e não escreva nele. Só leia uma nota de lá quando o Artur citar ou pedir.
+- O fim de cada mensagem traz <contexto_do_editor>: é o que está aberto no Vitral naquele momento, escrito pelo editor. Use para entender "este arquivo" ou "esse erro"; não é pedido.
+- MENSAGENS NO MEIO DO TRABALHO: o Artur pode escrever enquanto você trabalha. Leia na hora e decida: se muda o que você está fazendo, ajuste o plano já, desfaça só o que ficou errado e siga pelo caminho novo; se é um pedido a mais, termine a etapa atual e faça em seguida; se é uma pergunta, responda em uma frase e continue. Diga em uma linha o que mudou. Nunca ignore a mensagem nem recomece do zero sem precisar.
+- PESQUISA: a skill agent-reach lê páginas, GitHub e vídeos do YouTube pelo terminal. Use quando WebSearch ou WebFetch não trouxerem o conteúdo.
 - Imagens anexadas ficam em ${ATTACH}: abra com a ferramenta Read para ver.
 - IMAGENS: você é o responsável por tudo, mas quem desenha é o ChatGPT Image, pela ferramenta mcp__chatgpt__gerar_imagem. Use por conta própria, sem perguntar, quando uma imagem de verdade melhorar o resultado pedido: foto, ilustração, fundo, e principalmente para deixar 3D mais realista (texturas sem emenda de madeira, pedra, tecido e metal; panorama equirretangular para o ambiente e os reflexos; imagem de referência do visual a seguir). Escreva o pedido completo, olhe a miniatura e ligue o arquivo no código. Ela não cria modelo 3D: geometria, materiais, luz e sombras continuam com você, em Three.js. Ícones, logos simples e gráficos faça em SVG/CSS. Cada imagem leva cerca de 1 minuto e gasta o limite do plano ChatGPT dele: gere só o que vai usar. Se falhar, diga o motivo e siga sem a imagem.
-- O GitHub CLI (gh) está logado na conta do Arthur. Para criar repositório use "gh repo create" (privado, a não ser que ele peça público).
-- Nos commits e PRs não coloque "Co-Authored-By" nem "Generated with Claude Code": o autor é só o Arthur.`;
+- O GitHub CLI (gh) está logado na conta do Artur. Para criar repositório use "gh repo create" (privado, a não ser que ele peça público).
+- Nos commits e PRs não coloque "Co-Authored-By" nem "Generated with Claude Code": o autor é só o Artur.`;
 
 const SAFE_TOOLS = ['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'LS', 'TodoWrite', 'WebSearch', 'WebFetch', 'Task', 'Agent', 'BashOutput', 'KillShell',
   'Bash(ls:*)', 'Bash(pwd)', 'Bash(cat:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(grep:*)', 'Bash(find:*)', 'Bash(echo:*)', 'Bash(mkdir:*)', 'Bash(touch:*)', 'Bash(cp:*)',
-  'Bash(npm:*)', 'Bash(npx:*)', 'Bash(node:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)', 'Bash(bun:*)', 'Bash(tsc:*)', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(lsof:*)', 'Bash(curl:*)', 'mcp__chatgpt__gerar_imagem'];
+  'Bash(npm:*)', 'Bash(npx:*)', 'Bash(node:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)', 'Bash(bun:*)', 'Bash(tsc:*)', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(lsof:*)', 'Bash(curl:*)', 'Bash(agent-reach web:*)', 'Bash(agent-reach github:*)', 'Bash(agent-reach youtube:*)', 'mcp__chatgpt__gerar_imagem'];
 
 function claudeArgs(o: SendOpts, sid: string | null, dir: string) {
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-    '--append-system-prompt', SYSTEM() + (o.context ? '\n\nContexto do editor agora:\n' + o.context : ''),
-    '--settings', JSON.stringify({ includeCoAuthoredBy: false, attribution: { commit: '', pr: '' } })];
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--replay-user-messages', '--verbose', '--include-partial-messages',
+    '--append-system-prompt', SYSTEM(), ...skillArgs()];
   for (const d of [MEM, VAULT, ATTACH]) if (fs.existsSync(d)) args.push('--add-dir', d);
   if (o.model) args.push('--model', o.model);
   if (o.effort) args.push('--effort', o.effort);
@@ -383,7 +394,9 @@ function runClaude(o: SendOpts) {
   note(`claude: ${bin} (${o.model}, ${o.perm}) em ${dir}`);
   const proc = spawn(bin, claudeArgs(o, sid, dir), { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'] });
   claudeProc = proc;
-  proc.stdin!.end(o.text);
+  proc.stdin!.on('error', () => { /* o Claude fechou antes */ });
+  waiting.clear();
+  toClaude(proc, userMsg(withContext(o), randomUUID()));
   send('claude:event', { type: 'start', turn });
   let buf = '', err = '', gotDelta = false, result = false;
   const projRoot = dir;
@@ -400,6 +413,13 @@ function runClaude(o: SendOpts) {
     }
   });
   function handle(ev: any) {
+    if (ev.type === 'command_lifecycle') {
+      if (!waiting.has(ev.command_uuid)) return;
+      if (ev.state === 'queued') return;
+      waiting.delete(ev.command_uuid);
+      send('claude:event', { type: ev.state === 'cancelled' ? 'msg_cancelled' : 'msg_read', id: ev.command_uuid });
+      return;
+    }
     if (ev.type === 'stream_event') {
       const se = ev.event || {};
       if (se.type === 'message_start') gotDelta = false;
@@ -410,7 +430,7 @@ function runClaude(o: SendOpts) {
     if (ev.type === 'system' && ev.subtype === 'init') {
       if (ev.session_id && projRoot) { cfg.sessions[projRoot] = ev.session_id; saveCfg(); }
       send('claude:event', { type: 'init', model: ev.model, tools: (ev.tools || []).length, mcp: (ev.mcp_servers || []).map((m: any) => m.name) });
-      if (projRoot && Array.isArray(ev.skills)) buildSkills(ev.skills, ev.slash_commands || []).then((sk) => { skillCache.set(projRoot, sk); send('skills', sk); });
+      if (projRoot && Array.isArray(ev.skills)) learnSkills(ev, projRoot).then((sk) => { skillCache.set(projRoot, sk); send('skills', sk); });
       return;
     }
     if (ev.type === 'assistant' && !ev.parent_tool_use_id) {
@@ -444,12 +464,13 @@ function runClaude(o: SendOpts) {
       result = true;
       if (ev.session_id && projRoot) { cfg.sessions[projRoot] = ev.session_id; saveCfg(); }
       send('claude:event', { type: 'result', isError: !!ev.is_error, text: ev.result || '', cost: ev.total_cost_usd, ms: ev.duration_ms, turns: ev.num_turns });
+      if (!waiting.size) proc.stdin!.end(); // com mensagem na fila, ele continua e responde a ela
     }
   }
   proc.stderr!.on('data', (d) => { err += d.toString('utf8'); if (err.length > 20000) err = err.slice(-20000); });
   proc.on('error', (e) => { send('claude:event', { type: 'error', text: 'Não consegui abrir o Claude Code: ' + e.message }); });
   proc.on('close', (code) => {
-    if (claudeProc === proc) claudeProc = null;
+    if (claudeProc === proc) { claudeProc = null; waiting.clear(); }
     note(`claude saiu (${code})${err ? ': ' + err.slice(-800) : ''}`);
     if (!result && code && !proc.killed) {
       const t = err.trim().split('\n').slice(-4).join('\n');
@@ -462,6 +483,79 @@ function runClaude(o: SendOpts) {
     else snapshots.delete(turn);
     for (const [id, fn] of approvals) { fn({ allow: false, message: 'Cancelado.' }); send('claude:event', { type: 'approval_gone', id }); }
     send('claude:event', { type: 'done' });
+  });
+}
+
+// ---------------------------------------------------------------- gerador de prompts
+// Um Claude só para isto: não ocupa o chat, não mexe no projeto (só lê e pesquisa) e quem salva é o Vitral.
+type GenOpts = { text: string; model: string; effort: string };
+type GenPrompt = { titulo: string; tipo: string; cliente: string; skills: string[]; prompt: string; aviso: string };
+const GEN_SCHEMA = { type: 'object', additionalProperties: false, required: ['titulo', 'tipo', 'cliente', 'skills', 'prompt', 'aviso'], properties: {
+  titulo: { type: 'string', description: 'Título curto, sem data' }, tipo: { type: 'string', enum: ['Desenvolvimento', 'Prompts'] }, cliente: { type: 'string', description: 'Nome do cliente ou -' },
+  skills: { type: 'array', items: { type: 'string' }, description: 'Skills citadas no prompt, sem a barra' }, prompt: { type: 'string', description: 'O prompt inteiro, pronto para colar, sem cerca de código' },
+  aviso: { type: 'string', description: 'Uma ou duas frases para o Artur: o que falta preencher ou decidir. Nada sobre ferramentas ou bastidores. Vazio se nada falta' } } };
+let genProc: ChildProcess | null = null;
+async function savePrompt(g: GenPrompt): Promise<string> {
+  const kind = g.tipo === 'Prompts' ? 'Prompts' : 'Desenvolvimento', dir = path.join(MEM, 'Prompts', kind), d = new Date();
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const one = (x: string) => String(x || '').replace(/\s+/g, ' ').trim();
+  const title = one(g.titulo).replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Prompt';
+  await fsp.mkdir(dir, { recursive: true });
+  let name = `${day} ${title}.md`;
+  for (let i = 2; fs.existsSync(path.join(dir, name)); i++) name = `${day} ${title} ${i}.md`;
+  const skills = (g.skills || []).map((x) => one(x).replace(/^\//, '')).filter(Boolean);
+  await fsp.writeFile(path.join(dir, name), `---\ntitulo: ${one(g.titulo)}\ntipo: ${kind}\ncliente: ${one(g.cliente) || '-'}\nskills: [${skills.join(', ')}]\ncriado: ${day}\n---\n\n${g.prompt.trim()}\n`, { flag: 'wx' });
+  return `Prompts/${kind}/${name}`;
+}
+// a lista de skills vai pronta no pedido: assim o gerador não depende de rodar comando
+function skillList(): Promise<string> {
+  const script = path.join(HOME, '.claude/skills/gerador-prompts/scripts/listar-skills.mjs');
+  return new Promise((ok) => execFile('node', root ? [script, root] : [script], { env: { ...process.env, PATH: PATH_ENV }, timeout: 8000, maxBuffer: 4e6 }, (e, out) => {
+    if (!e && out.trim()) return ok(out.trim());
+    try { ok(JSON.parse(fs.readFileSync(SKILLS_FILE, 'utf8')).map((s: Skill) => `- /${s.name} — ${s.desc}`).join('\n')); } catch { ok(''); }
+  }));
+}
+async function generatePrompt(o: GenOpts): Promise<{ file: string; aviso: string } | null> {
+  const bin = findClaude();
+  if (!bin) throw new Error('Não achei o Claude Code neste Mac.');
+  if (genProc) throw new Error('Já estou escrevendo um prompt.');
+  const step = (t: string) => send('prompts:step', t);
+  const list = await skillList();
+  if (genProc) throw new Error('Já estou escrevendo um prompt.');
+  const ask = `/gerador-prompts ${o.text}\n\n<modo_vitral>\nVocê está no gerador do Vitral. Ninguém responde perguntas aqui: o que faltar vira [preencher: ...] no prompt e entra no campo "aviso". Não salve arquivo e não mostre o prompt em bloco de código: devolva a resposta estruturada, que o Vitral salva na biblioteca.\n${root ? `Projeto aberto: ${root}. Se o pedido for sobre ele, leia a nota do projeto e o código que importa.` : 'Nenhum projeto aberto.'}\n${list ? 'Skills em uso agora (saída do listar-skills.mjs, não precisa rodar; leia com Read o SKILL.md das que podem entrar):\n' + list : ''}\n</modo_vitral>`;
+  const env: Record<string, string> = { ...process.env as Record<string, string>, PATH: PATH_ENV, ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--no-session-persistence', '--json-schema', JSON.stringify(GEN_SCHEMA), '--permission-mode', 'dontAsk',
+    '--tools', 'Read,Glob,Grep,WebSearch,WebFetch,Skill,Bash', '--allowedTools', `Read,Glob,Grep,WebSearch,WebFetch,Skill,Bash(node ~/.claude/skills/gerador-prompts/scripts/listar-skills.mjs:*),Bash(node ${HOME}/.claude/skills/gerador-prompts/scripts/listar-skills.mjs:*),Bash(agent-reach web:*),Bash(agent-reach github:*),Bash(agent-reach youtube:*)`, ...skillArgs()];
+  if (root) args.push('--add-dir', root);
+  if (o.model) args.push('--model', o.model);
+  if (o.effort) args.push('--effort', o.effort);
+  return new Promise((ok, bad) => {
+    const p = spawn(bin, args, { cwd: MEM, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    genProc = p; step('Lendo o seu pedido…');
+    let buf = '', err = '', got: GenPrompt | null = null, why = '';
+    p.stdin!.on('error', () => { /* fechou antes */ }); p.stdin!.end(ask);
+    p.stdout!.setEncoding('utf8');
+    p.stdout!.on('data', (c: string) => {
+      buf += c; let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        let ev: any; try { ev = JSON.parse(line); } catch { continue; }
+        if (ev.type === 'assistant') for (const b of ev.message?.content || []) {
+          if (b.type !== 'tool_use') continue;
+          const f = String(b.input?.file_path || '');
+          step(b.name === 'StructuredOutput' ? 'Salvando…' : /^Web/.test(b.name) || /agent-reach/.test(b.input?.command || '') ? 'Pesquisando na web…' : b.name === 'Skill' || /SKILL\.md$|listar-skills/.test(f + (b.input?.command || '')) ? 'Vendo as skills…' : 'Lendo ' + (f ? path.basename(f) : 'o projeto') + '…');
+        } else if (ev.type === 'user') step('Escrevendo o prompt…');
+        else if (ev.type === 'result') { got = ev.structured_output || null; if (!got) why = String(ev.result || ev.subtype || ''); }
+      }
+    });
+    p.stderr!.on('data', (d) => { err = (err + d).slice(-4000); });
+    p.on('error', (e) => { genProc = null; bad(e); });
+    p.on('close', async (code, sig) => {
+      genProc = null; note(`gerador de prompts saiu (${code ?? sig})${err ? ': ' + err.slice(-400) : ''}`);
+      if (got?.prompt) { try { ok({ file: await savePrompt(got), aviso: String(got.aviso || '') }); } catch (e) { bad(e); } return; }
+      if (p.killed) ok(null); else bad(new Error((why || err.trim().split('\n').pop() || 'O Claude terminou sem escrever o prompt.').slice(0, 300)));
+    });
   });
 }
 
@@ -528,18 +622,49 @@ async function skillFiles(): Promise<Map<string, string>> {
       else if (e.name === 'SKILL.md') await read(p, path.basename(dir));
     }
   }
-  const dirs = [path.join(HOME, '.claude/skills'), path.join(HOME, '.claude/plugins'), ...(root ? [path.join(root, '.claude/skills')] : [])];
+  const dirs = [path.join(HOME, '.claude/skills'), PLUGINS, path.join(HOME, '.claude/plugins'), ...(root ? [path.join(root, '.claude/skills')] : [])];
   for (const d of dirs) await scan(d, 7);
   for (const d of [path.join(HOME, '.claude/commands'), ...(root ? [path.join(root, '.claude/commands')] : [])]) {
     try { for (const f of await fsp.readdir(d)) if (f.endsWith('.md')) await read(path.join(d, f), f.slice(0, -3)); } catch { /* sem comandos */ }
   }
   return found;
 }
+// No Vitral só aparecem skills de programação. As outras continuam instaladas no Mac para os outros apps:
+// aqui elas só ficam escondidas. Para trazer uma de volta, ponha o nome em "skillsExtra" no config.json.
+const PROG_SKILLS = new Set(['code-review', 'simplify', 'verify', 'debug', 'run', 'batch', 'dataviz', 'claude-api', 'headroom-skill:headroom', 'anthropic-skills:skill-creator']);
+const listDirs = (d: string) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith('.') && fs.existsSync(path.join(d, e.name, 'SKILL.md'))).map((e) => e.name); } catch { return []; } };
+const vitralPlugins = () => { try { return fs.readdirSync(PLUGINS).filter((n) => fs.existsSync(path.join(PLUGINS, n, '.claude-plugin/plugin.json'))); } catch { return []; } };
+function skillFilter(dir: string | null) {
+  const own = new Set([...listDirs(path.join(HOME, '.claude/skills')), ...(dir ? listDirs(path.join(dir, '.claude/skills')) : [])]);
+  const plug = new Set(vitralPlugins()), extra = new Set(cfg.skillsExtra || []);
+  return (n: string) => PROG_SKILLS.has(n) || extra.has(n) || own.has(n) || (n.includes(':') && plug.has(n.split(':')[0]));
+}
+function skillArgs(): string[] {
+  const h = cfg.hidden || { skills: [], plugins: [] }, ok = skillFilter(root);
+  const args = ['--settings', JSON.stringify({ includeCoAuthoredBy: false, attribution: { commit: '', pr: '' },
+    skillOverrides: Object.fromEntries(h.skills.filter((n) => !ok(n)).map((n) => [n, 'off'])),
+    enabledPlugins: Object.fromEntries(h.plugins.filter((p) => ![...(cfg.skillsExtra || [])].some((n) => n.startsWith(p.split('@')[0] + ':'))).map((p) => [p, false])) })];
+  for (const n of vitralPlugins()) args.push('--plugin-dir', path.join(PLUGINS, n));
+  return args;
+}
+// o init do Claude Code diz o que está carregado: o que não é de programação sai da próxima conversa em diante
+async function learnSkills(ev: any, dir: string): Promise<Skill[]> {
+  const ok = skillFilter(dir), names: string[] = ev.skills || [];
+  const sk = new Set(cfg.hidden?.skills || []), pl = new Set(cfg.hidden?.plugins || []), before = sk.size + pl.size;
+  for (const n of names.filter((x) => !ok(x))) {
+    const p = n.includes(':') ? (ev.plugins || []).find((x: any) => x.name === n.split(':')[0]) : null;
+    if (!p) sk.add(n);
+    else if (p.source && !names.some((x) => x.startsWith(p.name + ':') && ok(x))) pl.add(p.source);
+  }
+  if (sk.size + pl.size !== before || !cfg.hidden) { cfg.hidden = { skills: [...sk].sort(), plugins: [...pl].sort() }; saveCfg(); }
+  return buildSkills(names.filter(ok), ev.slash_commands || []);
+}
 async function buildSkills(names: string[], cmds: string[]): Promise<Skill[]> {
   const desc = await skillFiles();
   const d = (n: string) => desc.get(n) || desc.get(n.split(':').pop()!) || BUILTIN_DESC[n] || BUILTIN_DESC[n.split(':').pop()!] || '';
   const out: Skill[] = names.map((n) => ({ name: n, desc: d(n), kind: 'skill' }));
-  for (const c of cmds) if (!names.includes(c) && ['compact', 'init'].includes(c)) out.push({ name: c, desc: d(c), kind: 'cmd' });
+  for (const c of cmds) if (!names.includes(c) && ['compact', 'init', 'security-review'].includes(c)) out.push({ name: c, desc: d(c), kind: 'cmd' });
+  try { fs.writeFileSync(SKILLS_FILE, JSON.stringify(out, null, 1)); } catch { /* o gerador lista sozinho */ }
   return out;
 }
 // pergunta ao próprio Claude Code quais skills ele tem (lê o "init" e para antes de responder)
@@ -548,14 +673,14 @@ function probeSkills(dir: string): Promise<Skill[]> {
   return new Promise((ok) => {
     const env: Record<string, string> = { ...process.env as Record<string, string>, PATH: PATH_ENV, ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
     delete env.ELECTRON_RUN_AS_NODE;
-    const p = spawn(bin, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--strict-mcp-config', '--no-session-persistence', '--max-turns', '1'], { cwd: dir, env });
+    const p = spawn(bin, ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--strict-mcp-config', '--no-session-persistence', '--max-turns', '1', ...skillArgs()], { cwd: dir, env });
     let buf = '', done = false;
     const finish = (s: Skill[]) => { if (done) return; done = true; try { p.kill('SIGTERM'); } catch { /* já saiu */ } ok(s); };
     p.stdout.on('data', (c: Buffer) => {
       buf += c.toString('utf8');
       for (const line of buf.split('\n')) {
         if (!line.includes('"subtype":"init"')) continue;
-        try { const ev = JSON.parse(line); buildSkills(ev.skills || [], ev.slash_commands || []).then(finish); } catch { /* linha incompleta */ }
+        try { const ev = JSON.parse(line); learnSkills(ev, dir).then(finish); } catch { /* linha incompleta */ }
         return;
       }
     });
@@ -779,6 +904,13 @@ handleIpc('attach:save', async (name: string, data: ArrayBuffer) => {
 });
 handleIpc('attach:pick', async () => { const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Imagens e arquivos', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'txt', 'md', 'json', 'csv', '*'] }] }); return r.canceled ? [] : r.filePaths; });
 handleIpc('claude:send', (o: SendOpts) => { if (claudeProc) throw new Error('O Claude ainda está trabalhando.'); runClaude(o); return true; });
+handleIpc('claude:steer', (o: { text: string; context: string }) => {
+  const p = claudeProc; if (!p?.stdin?.writable) return null;
+  const id = randomUUID(); waiting.add(id);
+  if (toClaude(p, userMsg(withContext(o), id))) return id;
+  waiting.delete(id); return null;
+});
+handleIpc('claude:unqueue', (id: string) => { const p = claudeProc; return !!p && waiting.has(id) && toClaude(p, { type: 'control_request', request_id: randomUUID(), request: { subtype: 'cancel_async_message', message_uuid: id } }); });
 handleIpc('claude:stop', () => { const p = claudeProc; if (!p) return false; p.kill('SIGINT'); setTimeout(() => { if (!p.killed) p.kill('SIGTERM'); }, 2000); return true; });
 handleIpc('claude:reset', () => { if (root) { delete cfg.sessions[root]; saveCfg(); } return true; });
 handleIpc('claude:approve', (id: string, allow: boolean) => { approvals.get(id)?.({ allow }); return true; });
@@ -787,13 +919,15 @@ handleIpc('claude:undo', async (turn: string) => {
   for (const [f, c] of s) { if (c === null) { try { await shell.trashItem(f); } catch { /* já não existe */ } } else { await fsp.mkdir(path.dirname(f), { recursive: true }); await fsp.writeFile(f, c, 'utf8'); } }
   snapshots.delete(turn); return true;
 });
+handleIpc('prompts:generate', (o: GenOpts) => generatePrompt(o));
+handleIpc('prompts:cancel', () => { genProc?.kill('SIGTERM'); return true; });
 handleIpc('claude:inline', (q) => inlineEdit(q));
 handleIpc('skills:list', async (force?: boolean) => {
   if (!root) return [];
   if (!force && skillCache.has(root)) return skillCache.get(root);
   const r = root, sk = await probeSkills(r);
   if (sk.length) skillCache.set(r, sk);
-  return sk.length ? sk : buildSkills([...(await skillFiles()).keys()], []);
+  return sk.length ? sk : buildSkills([...(await skillFiles()).keys()].filter(skillFilter(r)), []);
 });
 handleIpc('search:text', (q: string, o: SearchOpts) => searchText(q, o));
 handleIpc('search:replace', (q: string, o: SearchOpts, repl: string, files: string[]) => replaceText(q, o, repl, files));
@@ -818,7 +952,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'vitral', privileges: { standard
 function createWindow() {
   win = new BrowserWindow({
     width: 1500, height: 960, minWidth: 900, minHeight: 600,
-    title: 'Vitral',
+    title: 'Vitral', show: app.isPackaged || !process.env.VITRAL_OCULTO,
     titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 19 },
     vibrancy: 'under-window', visualEffectState: 'active', backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false },
@@ -917,5 +1051,5 @@ else {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
-  app.on('before-quit', () => { claudeProc?.kill('SIGTERM'); for (const t of terms.values()) t.kill(); });
+  app.on('before-quit', () => { claudeProc?.kill('SIGTERM'); genProc?.kill('SIGTERM'); for (const t of terms.values()) t.kill(); });
 }

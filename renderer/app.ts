@@ -155,8 +155,8 @@ $$('#vtab button').forEach((b) => (b.onclick = () => { UI.vtab = b.dataset.w!; (
 $('#vopen').onclick = () => api.vaultReveal(UI.vtab);
 
 // ---------------------------------------------------------------- gerador de prompts
-// A biblioteca fica na memória do Vitral (Prompts/Desenvolvimento e Prompts/Prompts). Quem escreve é a skill
-// /gerador-prompts, que lê as skills instaladas antes de montar cada prompt; aqui só pedimos, listamos e usamos.
+// A biblioteca fica na memória do Vitral (Prompts/Desenvolvimento e Prompts/Prompts). Quem escreve é um Claude
+// separado, com a skill /gerador-prompts: não ocupa o chat. Aqui só pedimos, listamos e usamos.
 const PDIR = 'Prompts/';
 const promptFiles = () => S.mfiles.filter((f) => f.startsWith(PDIR) && /\.md$/i.test(f));
 async function loadPrompts(force = false) {
@@ -178,15 +178,28 @@ async function promptText(k: string) {
   const r = await api.vaultRead(relOf(k), 'mem');
   return String(r?.text ?? '').replace(/^---\n[\s\S]*?\n---\n+/, '').trim();
 }
-async function generatePrompt() {
-  const pq = $('#pq') as HTMLTextAreaElement, t = pq.value.trim();
-  if (!t) { pq.focus(); return; }
-  if (running) { toast('Espere o Claude terminar o que está fazendo'); return; }
-  const q = $('#q') as HTMLTextAreaElement;
-  q.value = '/gerador-prompts ' + t; pq.value = '';
-  if (!UI.chatOpen) toggleChat();
-  await send();
+let genRun = false;
+function genState(r: boolean, msg = '', kind = '') {
+  genRun = r; const b = $('#pgo');
+  b.querySelector('span')!.textContent = r ? 'Parar' : 'Gerar'; b.title = r ? 'Parar de gerar' : 'Gerar prompt (⌘↩)'; b.classList.toggle('stop', r);
+  ($('#pq') as HTMLTextAreaElement).readOnly = r;
+  const h = $('#phint'); h.textContent = msg || 'Um Claude só para isto, separado do chat'; h.className = kind;
 }
+async function generatePrompt() {
+  if (genRun) { api.promptsCancel(); return; }
+  const pq = $('#pq') as HTMLTextAreaElement, text = pq.value.trim();
+  if (!text) { pq.focus(); return; }
+  genState(true, 'Lendo o seu pedido…', 'run');
+  try {
+    const r = await api.promptsGenerate({ text, model: UI.model, effort: UI.effort });
+    if (!r) { genState(false, 'Parado. O seu pedido continua aqui'); return; }
+    pq.value = ''; UI.pkind = r.file.split('/')[1]; applyUI(); await loadPrompts(true);
+    const it = [...document.querySelectorAll<HTMLElement>('#plist .pitem')].find((x) => x.dataset.p === 'mem:' + r.file);
+    it?.classList.add('new'); it?.scrollIntoView({ block: 'nearest' });
+    genState(false, r.aviso || 'Pronto: está no topo da lista', 'ok'); toast('Prompt pronto');
+  } catch (e: any) { genState(false, String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'bad'); }
+}
+api.onPromptStep((t: string) => { if (genRun) genState(true, t, 'run'); });
 $('#aPrompts').onclick = () => setView('prompts');
 $('#pgo').onclick = generatePrompt;
 $('#pq').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generatePrompt(); } });
@@ -872,6 +885,9 @@ $('#openf').onclick = () => cmd('open-folder');
 // ---------------------------------------------------------------- Claude Code
 let running = false, cur: Extract<Msg, { role: 'assistant' }> | null = null;
 let atts: { name: string; path: string; thumb?: string }[] = [];
+// mensagens que o Artur mandou com o Claude trabalhando e que ele ainda não leu
+type Queued = { id: string; text: string; files: typeof atts };
+let fila: Queued[] = [];
 function md(s: string) {
   const inline = (x: string) => esc(x).replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (_m, a, b) => `<a href="#" class="wl" data-wl="${a}">${b || a}</a>`).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="#" data-url="$2">$1</a>');
   return String(s).split('```').map((x, i) => {
@@ -931,14 +947,40 @@ $('#msgs').addEventListener('click', async (e) => {
   const ap = t.closest<HTMLElement>('[data-appr]'); if (ap) { const ok = ap.dataset.ok === '1'; await api.claudeApprove(ap.dataset.appr, ok); for (const m of S.chat) if (m.role === 'assistant') for (const p of m.parts) if (p.k === 'appr' && p.id === ap.dataset.appr) p.state = ok ? 'yes' : 'no'; renderChat(); return; }
   const u = t.closest<HTMLElement>('[data-undo]'); if (u) { const m = S.chat[Number(u.dataset.undo)]; if (m?.role === 'assistant' && m.turn) { const ok = await api.claudeUndo(m.turn); m.undone = true; renderChat(); saveChat(); toast(ok ? 'Mudanças do Claude desfeitas' : 'Não há mais o que desfazer desta vez'); } }
 });
+const Q_HINT = ($('#q') as HTMLTextAreaElement).placeholder;
 function setRun(r: boolean) {
-  running = r; const b = $('#send') as HTMLButtonElement;
-  b.classList.toggle('stop', r); b.setAttribute('aria-label', r ? 'Parar' : 'Enviar');
-  b.innerHTML = r ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>';
+  running = r; ($('#q') as HTMLTextAreaElement).placeholder = r ? 'Pode escrever: o Claude lê no meio do trabalho e ajusta' : Q_HINT;
   $('#sai').innerHTML = `<i class="dot ${r ? 'busy' : S.info?.claude ? '' : 'off'}"></i>${r ? 'Claude trabalhando…' : 'Claude Code'}`;
   updSend();
 }
-function updSend() { ($('#send') as HTMLButtonElement).disabled = !running && !($('#q') as HTMLTextAreaElement).value.trim() && !atts.length; }
+const ICO_STOP = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
+const ICO_SEND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>';
+// trabalhando e com texto no campo, o botão manda para a fila; com o campo vazio, para o Claude
+function updSend() {
+  const b = $('#send') as HTMLButtonElement, has = !!($('#q') as HTMLTextAreaElement).value.trim() || !!atts.length, stop = running && !has;
+  b.disabled = !running && !has;
+  if (b.dataset.st === String(stop) && b.dataset.run === String(running)) return;
+  b.dataset.st = String(stop); b.dataset.run = String(running);
+  b.classList.toggle('stop', stop); b.innerHTML = stop ? ICO_STOP : ICO_SEND;
+  b.title = stop ? 'Parar' : running ? 'Mandar agora: o Claude lê na próxima etapa' : 'Enviar'; b.setAttribute('aria-label', b.title);
+}
+function renderFila() {
+  $('#fila').innerHTML = fila.map((m) => `<div class="qmsg"><i class="spin"></i><span title="${esc(m.text)}">${esc(m.text)}</span><small>${m.id ? 'na fila' : 'vai em seguida'}</small><button data-unq="${esc(m.id)}" aria-label="Tirar da fila" title="Tirar da fila">×</button></div>`).join('');
+}
+$('#fila').addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-unq]'); if (!b) return;
+  if (!b.dataset.unq) { fila = fila.filter((m) => m.id); renderFila(); } else if (!(await api.claudeUnqueue(b.dataset.unq))) toast('O Claude já leu esta mensagem');
+});
+// o Claude leu a mensagem da fila: ela entra na conversa e a resposta continua embaixo dela
+function readQueued(id: string) {
+  const m = fila.find((x) => x.id === id); if (!m) return;
+  fila = fila.filter((x) => x !== m); renderFila();
+  const turn = cur?.turn;
+  if (cur) { cur.live = false; if (!cur.parts.length) S.chat = S.chat.filter((x) => x !== cur); }
+  S.chat.push({ role: 'user', text: m.text, atts: m.files.map((f) => ({ name: f.name, thumb: f.thumb })) });
+  cur = { role: 'assistant', parts: [], live: true, turn }; S.chat.push(cur);
+  renderChat(); saveChat();
+}
 function context() {
   const L: string[] = [];
   const a = S.active;
@@ -953,37 +995,57 @@ function context() {
   const errs = logs.filter((l) => l.t === 'error').slice(-6);
   if (errs.length) L.push('Erros recentes no console do preview:\n' + errs.map((l) => '- ' + l.m).join('\n'));
   if (mon) { const mk = mon.editor.getModelMarkers({}).filter((x: any) => x.severity >= 8).slice(0, 10); if (mk.length) L.push('Erros que o editor marcou:\n' + mk.map((x: any) => `- ${x.resource.path.slice(1)}:${x.startLineNumber} ${x.message}`).join('\n')); }
-  if (V.on) L.push('O Arthur está conversando com você POR VOZ agora: a sua resposta final é lida em voz alta. Termine com 1 a 3 frases curtas e naturais dizendo o que fez ou a resposta, sem código, sem listas e sem caminhos de arquivo. Detalhes técnicos ficam nos arquivos.');
+  if (V.on) L.push('O Artur está conversando com você POR VOZ agora: a sua resposta final é lida em voz alta. Termine com 1 a 3 frases curtas e naturais dizendo o que fez ou a resposta, sem código, sem listas e sem caminhos de arquivo. Detalhes técnicos ficam nos arquivos.');
   return L.join('\n\n');
 }
 async function send() {
-  if (running) { api.claudeStop(); return; }
   const q = $('#q') as HTMLTextAreaElement;
-  const text = q.value.trim(); if (!text && !atts.length) return;
+  const text = q.value.trim(); if (!text && !atts.length) { if (running) stopClaude(); return; }
   if (!S.root && !/^\/gerador-prompts\b/.test(text)) { toast('Abra um projeto primeiro'); return; }
   await saveAll();
   const files = atts.splice(0); renderAtts();
-  q.value = ''; autosize();
+  q.value = ''; autosize(); closeMention();
+  await sendMsg(text, files);
+}
+async function sendMsg(text: string, files: typeof atts) {
   const cited = mentions(text);
   const body = (text || 'Veja os anexos.') + (cited.length ? '\n\nArquivos que citei com @ (leia antes de responder):\n' + cited.map((f) => '- ' + f).join('\n') : '') + (files.length ? '\n\nAnexei estes arquivos (abra com a ferramenta Read para ver):\n' + files.map((f) => '- ' + f.path).join('\n') : '') + (UI.think ? '\n\nultrathink' : '');
-  closeMention();
+  if (running) { // o Claude está no meio do trabalho: vai para a fila dele, que lê entre uma etapa e outra
+    const m: Queued = { id: '', text: text || '(anexos)', files };
+    fila.push(m); renderFila();
+    const id = await api.claudeSteer({ text: body, context: context() });
+    if (id) m.id = id; // sem id, ele acabou de terminar: a mensagem sai no "done"
+    renderFila();
+    if (!running && fila.includes(m)) flushFila();
+    return;
+  }
   S.chat.push({ role: 'user', text: text || '(anexos)', atts: files.map((f) => ({ name: f.name, thumb: f.thumb })) });
   cur = { role: 'assistant', parts: [], live: true }; S.chat.push(cur);
   renderChat(); $('#msgs').scrollTop = 1e9; setRun(true);
   try { await api.claudeSend({ text: body, context: context(), model: UI.model, perm: UI.perm, chrome: UI.chrome, connectors: UI.conn, effort: UI.effort }); }
   catch (e: any) { cur.err = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); cur.live = false; setRun(false); renderChat(); }
 }
+// o que sobrou na fila quando ele terminou vira uma mensagem normal
+function flushFila() {
+  if (running || !fila.length) return;
+  const all = fila; fila = []; renderFila();
+  sendMsg(all.map((m) => m.text).join('\n\n'), all.flatMap((m) => m.files));
+}
+let stopped = false;
+function stopClaude() { stopped = true; api.claudeStop(); }
 api.onClaude((ev: any) => {
   if (!cur && ev.type !== 'approval') return;
   const c = cur!;
   const lastText = () => { const l = c.parts[c.parts.length - 1]; if (l && l.k === 'text') return l; const n: Part = { k: 'text', t: '' }; c.parts.push(n); return n as { k: 'text'; t: string }; };
   switch (ev.type) {
-    case 'start': c.turn = ev.turn; break;
+    case 'start': c.turn = ev.turn; stopped = false; break;
+    case 'msg_read': readQueued(ev.id); return;
+    case 'msg_cancelled': fila = fila.filter((m) => m.id !== ev.id); renderFila(); return;
     case 'init': $('#cst').textContent = ev.model ? '· ' + String(ev.model).replace(/^claude-/, '') : ''; break;
     case 'text_delta': lastText().t += ev.text; break;
     case 'text': { const l = lastText(); l.t += (l.t ? '\n\n' : '') + ev.text; break; }
     case 'tool': c.parts.push({ k: 'tool', id: ev.id, name: ev.name, cat: ev.cat, summary: ev.summary, detail: ev.detail || '', file: ev.file }); if (ev.file) flash.add(ev.file); break;
-    case 'tool_done': for (const p of c.parts) if (p.k === 'tool' && p.id === ev.id) { p.ok = ev.ok; p.out = ev.output; if (ev.file) { p.file = ev.file; flash.add(ev.file); } } break;
+    case 'tool_done': for (const p of S.chat.flatMap((m) => (m.role === 'assistant' ? m.parts : []))) if (p.k === 'tool' && p.id === ev.id) { p.ok = ev.ok; p.out = ev.output; if (ev.file) { p.file = ev.file; flash.add(ev.file); } if (!c.parts.includes(p)) renderChat(); } break;
     case 'approval': (cur || c).parts.push({ k: 'appr', id: ev.id, name: ev.name, summary: ev.summary, detail: ev.detail, state: 'wait' }); if (!UI.chatOpen) toggleChat(); if (V.on) api.voiceSay('Preciso que você aprove na tela: ' + speakable(ev.summary || '')); break;
     case 'approval_gone': for (const p of c.parts) if (p.k === 'appr' && p.id === ev.id && p.state === 'wait') p.state = 'gone'; break;
     case 'result': {
@@ -998,7 +1060,15 @@ api.onClaude((ev: any) => {
     }
     case 'error': c.err = (c.err ? c.err + '\n' : '') + ev.text; break;
     case 'changes': c.changes = ev.files; c.turn = ev.turn; break;
-    case 'done': refreshPrompts(); c.live = false; for (const p of c.parts) if (p.k === 'tool' && p.ok === undefined) p.ok = true; cur = null; setRun(false); saveChat(); renderTree(); renderChat(); voiceAfter(c); return;
+    case 'done': {
+      if (stopped && c.err) { c.err = undefined; c.meta = 'Parado'; }
+      refreshPrompts(); c.live = false; for (const m of S.chat) if (m.role === 'assistant') for (const p of m.parts) if (p.k === 'tool' && p.ok === undefined) p.ok = true;
+      cur = null; setRun(false); saveChat(); renderTree(); renderChat();
+      if (stopped && fila.length) { // ele mandou parar: o que não foi lido volta para o campo
+        const q = $('#q') as HTMLTextAreaElement; q.value = [...fila.map((m) => m.text), q.value.trim()].filter(Boolean).join('\n\n'); atts.push(...fila.flatMap((m) => m.files)); fila = []; renderFila(); renderAtts(); autosize();
+      } else if (fila.length) { flushFila(); return; }
+      voiceAfter(c); return;
+    }
   }
   renderSoon();
 });
@@ -1123,7 +1193,7 @@ async function vHeard(blob: Blob) {
   if (!V.on) return;
   if (!text || text.replace(/[\s.,!?…]/g, '').length < 2) { listen(); return; }
   if (/^(desliga(r)? (a )?voz|para de ouvir|tchau)\b/i.test(text)) { voiceOff(); toast('Voz desligada'); return; }
-  if (running) { if (/^(para|pare|parar|cancela|chega)\b/i.test(text)) api.claudeStop(); listen(); return; }
+  if (running && /^(para|pare|parar|cancela|chega)\b/i.test(text)) { stopClaude(); listen(); return; }
   const q = $('#q') as HTMLTextAreaElement; q.value = (q.value.trim() ? q.value.trim() + ' ' : '') + text; autosize();
   V.waiting = true; vSet('wait'); send();
 }
@@ -1155,7 +1225,7 @@ function voiceAfter(m: Extract<Msg, { role: 'assistant' }>) {
   speak(lastPara || 'Pronto.');
 }
 $('#mic').onclick = () => { if (!V.on) voiceOn(); else if (V.state === 'speak') { hush(); listen(); } else voiceOff(); };
-function newChat() { if (running) api.claudeStop(); S.chat = []; api.claudeReset(); saveChat(); renderChat(); $('#cst').textContent = ''; $('#q').focus(); }
+function newChat() { fila = []; renderFila(); if (running) stopClaude(); S.chat = []; api.claudeReset(); saveChat(); renderChat(); $('#cst').textContent = ''; $('#q').focus(); }
 $('#newc').onclick = newChat;
 $('#send').onclick = send;
 const autosize = () => { const q = $('#q') as HTMLTextAreaElement; q.style.height = 'auto'; q.style.height = Math.min(200, q.scrollHeight) + 'px'; updSend(); };
